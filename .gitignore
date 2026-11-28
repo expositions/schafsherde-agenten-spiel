@@ -1,0 +1,16 @@
+# Geheimnisse
+.api_key
+.env
+.env.*
+
+# Lokale Claude-Code-Einstellungen
+.claude/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editoren und Betriebssysteme
+.DS_Store
+.vscode/
+.idea/
