@@ -1,0 +1,21 @@
+{
+  "name": "schafsherde",
+  "owner": {
+    "name": "expositions",
+    "url": "https://github.com/expositions"
+  },
+  "plugins": [
+    {
+      "name": "schafsherde",
+      "source": "./plugin",
+      "description": "Hütespiel mit Agenten: Schafe und Hütehunde denken je als eigener Haiku-Agent, über dein Claude Code.",
+      "license": "MIT",
+      "homepage": "https://github.com/expositions/schafsherde-agenten-spiel",
+      "author": {
+        "name": "expositions",
+        "url": "https://github.com/expositions"
+      }
+    }
+  ],
+  "description": "Schafsherde: ein Agenten-Hütespiel als Claude-Code-Plugin."
+}
