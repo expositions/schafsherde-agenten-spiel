@@ -1,0 +1,13 @@
+{
+  "name": "schafsherde",
+  "version": "0.1.0",
+  "description": "Auf die Alm: ein Hütespiel, in dem jedes Schaf und jeder der drei Hütehunde ein eigener Haiku-Agent ist. Die KI läuft über dein angemeldetes Claude Code, ohne API-Schlüssel.",
+  "license": "MIT",
+  "keywords": ["game", "agents", "multi-agent", "haiku", "simulation", "sheep"],
+  "author": {
+    "name": "expositions",
+    "url": "https://github.com/expositions"
+  },
+  "homepage": "https://github.com/expositions/schafsherde-agenten-spiel",
+  "repository": "https://github.com/expositions/schafsherde-agenten-spiel"
+}
