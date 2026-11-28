@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auf die Alm</title>
+<style>
+  :root{--bg:#eef2e6;--panel:#fbfcf7;--ink:#223018;--muted:#66735a;--line:#d5dcc8;--acc:#3f6b2a;--dog:#8a4b1c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,sans-serif}
+  .wrap{display:flex;gap:14px;padding:14px;max-width:1500px;margin:0 auto;flex-wrap:wrap}
+  .feld{flex:1 1 700px;min-width:0}
+  canvas{width:100%;height:auto;display:block;border-radius:10px;box-shadow:0 2px 10px #0002;cursor:crosshair;background:#7fa85a}
+  .kopf{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px}
+  h1{font-size:20px;margin:0}
+  .stat{color:var(--muted);font-variant-numeric:tabular-nums}
+  aside{flex:0 1 380px;display:flex;flex-direction:column;gap:12px;min-width:280px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .box h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 8px}
+  label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:6px 0}
+  label input{grid-column:1/3;width:100%}
+  label b{font-variant-numeric:tabular-nums}
+  button{background:var(--acc);color:#fff;border:0;border-radius:7px;padding:7px 12px;font:inherit;cursor:pointer}
+  button.sek{background:#e4e9da;color:var(--ink)}
+  .zeile{display:flex;gap:6px}
+  .zeile input{flex:1;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font:inherit}
+  .log{height:210px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:3px}
+  .log div{padding:2px 0;border-bottom:1px dashed #0000000d}
+  .log .du{color:#1d4f91;font-weight:600}
+  .log .hund{color:var(--dog)}
+  .log .schaf{color:#4b5a40}
+  .log .schwarz{color:#000;font-weight:600}
+  .log .sys{color:var(--muted);font-style:italic}
+  .ki{font-size:12px;padding:2px 8px;border-radius:20px;background:#e4e9da}
+  .ki.an{background:#d6efc6;color:#2c5a16}
+  .hilfe{font-size:12px;color:var(--muted);margin-top:6px}
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+  .chips button{padding:3px 8px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="feld">
+    <div class="kopf"><h1>🐑 Auf die Alm</h1><span class="stat" id="stat">–</span></div>
+    <canvas id="c" width="1000" height="650"></canvas>
+    <div class="hilfe">Tasten <b>1</b>/<b>2</b>/<b>3</b> wählen einen Hund, ein Klick auf die Wiese schickt ihn dorthin. Oder du gibst den Hunden rechts Befehle, die sie unter sich abstimmen.</div>
+  </div>
+  <aside>
+    <div class="box">
+      <h2>Herde <span class="ki" id="ki">prüfe KI…</span></h2>
+      <label>Schafe <b id="vAnz">10</b><input id="anz" type="range" min="3" max="20" value="10"></label>
+      <label>Sturheit <b id="vStur">40</b><input id="stur" type="range" min="0" max="100" value="40"></label>
+      <label>Kommunikation <b id="vKomm">50</b><input id="komm" type="range" min="0" max="100" value="50"></label>
+      <label>Eigenständigkeit <b id="vEigen">50</b><input id="eigen" type="range" min="0" max="100" value="50"></label>
+      <div class="zeile" style="margin-top:8px"><button id="neu">Neu starten</button><button class="sek" id="pause">Pause</button></div>
+    </div>
+    <div class="box">
+      <h2>Befehl an die Hunde</h2>
+      <div class="zeile"><input id="befehl" placeholder="z. B. Rex, hol das schwarze Schaf!"><button id="senden">Los</button></div>
+      <div class="chips">
+        <button class="sek" data-b="Treibt die ganze Herde gemeinsam auf die Alm.">Alle auf die Alm</button>
+        <button class="sek" data-b="Sammelt erst die Ausreißer ein, dann treiben.">Ausreißer sammeln</button>
+        <button class="sek" data-b="Kümmert euch um das schwarze Schaf!">Schwarzes Schaf</button>
+        <button class="sek" data-b="Langsam, nicht hetzen, Abstand halten.">Ruhig bleiben</button>
+      </div>
+      <div class="log" id="hundelog" style="margin-top:8px"></div>
+    </div>
+    <div class="box">
+      <h2>Was die Schafe sagen</h2>
+      <div class="log" id="schaflog" style="height:150px"></div>
+    </div>
+  </aside>
+</div>
+<script>
+const W=1000,H=650;
+const ALM={x:770,y:30,w:210,h:200};
+const START={x:170,y:510};
+const FELSEN=[{x:420,y:330,r:34},{x:560,y:470,r:26},{x:640,y:250,r:30},{x:300,y:180,r:22},{x:820,y:420,r:28}];
+const BAEUME=[{x:90,y:90},{x:140,y:140},{x:500,y:80},{x:930,y:560},{x:700,y:600},{x:360,y:600}];
+const NAMEN=["Wolke","Flocke","Berta","Heidi","Lotte","Mimi","Rosi","Susi","Toni","Kurt","Erna","Gustl","Fritzi","Hansi","Vroni","Resi","Sepp","Liesl","Maxi","Bärbel"];
+const HUNDNAMEN=["Rex","Luna","Bello"];
+const RICHTUNG={O:0,SO:45,S:90,SW:135,W:180,NW:225,N:270,NO:315};
+const $=id=>document.getElementById(id);
+const cv=$("c"),g=cv.getContext("2d");
+
+let KI=false, schafe=[], hunde=[], laufend=true, startZeit=0, gewonnen=false, gewaehlt=0, inflight=0, letzterBefehl="", hundeChat=[], hundeRundeLaeuft=false, naechsteHundeRunde=0;
+let MAXINFLIGHT=4, rundeNr=0; // Schafe lassen Platz für die Hunde
+const P=()=>({anz:+$("anz").value,stur:$("stur").value/100,komm:$("komm").value/100,eigen:$("eigen").value/100});
+
+// ---------- Hilfen ----------
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const inAlm=p=>p.x>ALM.x+8&&p.x<ALM.x+ALM.w-8&&p.y>ALM.y+8&&p.y<ALM.y+ALM.h-8;
+const almMitte={x:ALM.x+ALM.w/2,y:ALM.y+ALM.h/2};
+function richtungsWort(dx,dy){const a=(Math.atan2(dy,dx)*180/Math.PI+360)%360;return ["O","SO","S","SW","W","NW","N","NO"][Math.round(a/45)%8];}
+function jsonAus(t){const m=t&&t.match(/\{[\s\S]*\}/);if(!m)return null;try{return JSON.parse(m[0])}catch(e){return null}}
+async function llm(system,prompt,max_tokens=160){
+  inflight++;
+  try{const r=await fetch("/api/llm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system,prompt,max_tokens})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.fehler||r.status); return d.text;}
+  finally{inflight--;}
+}
+function log(el,cls,txt){const d=document.createElement("div");d.className=cls;d.textContent=txt;const L=$(el);L.appendChild(d);while(L.children.length>120)L.removeChild(L.firstChild);L.scrollTop=L.scrollHeight;}
+
+// ---------- Aufbau ----------
+function neuesSpiel(){
+  const p=P(); schafe=[]; hunde=[]; gewonnen=false; hundeChat=[]; letzterBefehl=""; rundeNr++; hundeRundeLaeuft=false;
+  $("hundelog").innerHTML="";$("schaflog").innerHTML="";
+  const schwarzIdx=Math.floor(Math.random()*p.anz);
+  for(let i=0;i<p.anz;i++){
+    const schwarz=i===schwarzIdx;
+    schafe.push({id:i,name:schwarz?"Rabe":NAMEN[i%NAMEN.length],schwarz,x:START.x+rnd(-90,90),y:START.y+rnd(-70,70),vx:0,vy:0,dir:rnd(0,6.28),
+      absicht:{aktion:"grasen",winkel:rnd(0,360)},blase:null,gehoert:[],denkt:false,naechstes:performance.now()+rnd(500,4000),zufrieden:false});
+  }
+  HUNDNAMEN.forEach((n,i)=>hunde.push({id:i,name:n,x:60+i*40,y:620-i*20,ziel:null,modus:"warten",schafId:null,blase:null,plan:"wartet"}));
+  startZeit=performance.now(); naechsteHundeRunde=performance.now()+3000;
+  log("hundelog","sys",`${p.anz} Schafe stehen im Tal, eins davon ist schwarz (Rabe). Rex, Luna und Bello warten auf deine Befehle.`);
+}
+
+// ---------- Schaf-Agenten ----------
+function schafLage(s){
+  const p=P();
+  const naechsterHund=hunde.reduce((a,h)=>!a||dist(h,s)<dist(a,s)?h:a,null);
+  const dH=dist(naechsterHund,s);
+  const nachbarn=schafe.filter(o=>o!==s&&dist(o,s)<120);
+  const dAlm=Math.round(dist(s,almMitte));
+  return {naechsterHund,dH,nachbarn,dAlm,
+    text:[
+      s.zufrieden?"Du stehst auf der Alm im saftigen Gras.":`Die Alm liegt ${dAlm} Schritte entfernt Richtung ${richtungsWort(almMitte.x-s.x,almMitte.y-s.y)}.`,
+      `Der nächste Hütehund (${naechsterHund.name}) ist ${Math.round(dH)} Schritte entfernt Richtung ${richtungsWort(naechsterHund.x-s.x,naechsterHund.y-s.y)}.`,
+      nachbarn.length?`In deiner Nähe: ${nachbarn.map(n=>n.name+(n.schwarz?" (das schwarze Schaf)":"")).join(", ")}.`:"Kein anderes Schaf ist in deiner Nähe. Du bist allein.",
+      s.gehoert.length?`Du hast gerade gehört: ${s.gehoert.map(m=>`${m.von}: „${m.text}“`).join(" | ")}`:"Du hast nichts gehört.",
+      `Deine letzte Aktion: ${s.absicht.aktion}.`
+    ].join("\n")};
+}
+function schafSystem(s){
+  const p=P(); const stur=Math.min(1,p.stur+(s.schwarz?0.35:0));
+  const charakter=s.schwarz
+    ?"Du bist RABE, das schwarze Schaf der Herde: eigensinnig, frech, misstrauisch gegenüber Hunden. Du willst nicht auf die Alm, nur weil alle hingehen. Du machst meist das Gegenteil der Herde, bockst gern, wenn ein Hund drängt, und versuchst andere zum Ausbüxen zu überreden. Nur selten gibst du nach, und dann maulend."
+    :`Du bist das Schaf ${s.name}.`;
+  return `${charakter}
+Du bist Teil einer Herde, die von Hütehunden auf eine Alm getrieben wird. Antworte NUR mit JSON.
+Sturheit: ${Math.round(stur*100)}/100 (hoch = du lässt dich ungern treiben, bleibst stehen oder bockst; niedrig = du weichst Hunden brav aus und gehst mit).
+Eigenständigkeit: ${Math.round(p.eigen*100)}/100 (hoch = du gehst deinen eigenen Weg; niedrig = du machst, was die Nachbarn machen).
+Gesprächigkeit: ${Math.round(p.komm*100)}/100 (0 = du sagst nie etwas; 100 = du redest viel mit Nachbarn). Sprich kurz, schafig, auf Deutsch, höchstens 8 Wörter. Lass "sagen" leer, wenn du nichts sagst.
+Aktionen: "grasen" (stehen bleiben), "wandern" (in eine Richtung schlendern), "folgen" (zur Gruppe), "fliehen" (weg vom Hund), "zur_alm", "bocken" (stur stehen bleiben, selbst wenn ein Hund drängt).
+Richtungen: N, NO, O, SO, S, SW, W, NW (Norden = oben).
+Format: {"aktion":"...","richtung":"..","sagen":"..."}`;
+}
+async function schafDenkt(s){
+  s.denkt=true;
+  const p=P(); let ent=null;
+  if(KI){
+    try{ ent=jsonAus(await llm(schafSystem(s),schafLage(s).text,90)); }catch(e){ ent=null; }
+  }
+  if(!ent) ent=schafRegel(s);
+  s.denkt=false; s.gehoert=[];
+  if(!schafe.includes(s)) return;
+  const a=String(ent.aktion||"grasen").toLowerCase();
+  s.absicht={aktion:a,winkel:RICHTUNG[String(ent.richtung||"").toUpperCase()]??rnd(0,360),seit:performance.now()};
+  const sagt=(ent.sagen||"").trim();
+  if(sagt&&p.komm>0){
+    s.blase={text:sagt.slice(0,60),bis:performance.now()+3500};
+    log("schaflog",s.schwarz?"schwarz":"schaf",`${s.name}: ${sagt}`);
+    const reichweite=40+180*p.komm;
+    schafe.forEach(o=>{if(o!==s&&dist(o,s)<reichweite){o.gehoert.push({von:s.name,text:sagt});if(o.gehoert.length>3)o.gehoert.shift();
+      if(Math.random()<p.komm*0.5) o.naechstes=Math.min(o.naechstes,performance.now()+rnd(300,1500));}});
+  }
+}
+const SPRUECHE=["Mäh!","Hier ist gutes Gras.","Der Hund kommt!","Wartet auf mich!","Wohin gehen wir?","Ich bleib hier.","Da oben soll's Klee geben.","Nicht drängeln!"];
+const RABE_SPRUECHE=["Ich geh nicht da hoch.","Lasst uns abhauen!","Hunde sind doof.","Ich mach mein eigenes Ding.","Mäh. Nö."];
+function schafRegel(s){
+  const p=P(),L=schafLage(s),stur=Math.min(1,p.stur+(s.schwarz?0.35:0));
+  let aktion="grasen";
+  if(s.zufrieden) aktion="grasen";
+  else if(L.dH<110) aktion=Math.random()<stur*0.7?"bocken":"fliehen";
+  else if(Math.random()<p.eigen*0.6) aktion=Math.random()<0.3?"zur_alm":"wandern";
+  else aktion=L.nachbarn.length?"folgen":"wandern";
+  const sagen=Math.random()<p.komm*0.35?(s.schwarz?RABE_SPRUECHE:SPRUECHE)[Math.floor(Math.random()*(s.schwarz?5:8))]:"";
+  return {aktion,richtung:["N","NO","O","SO","S","SW","W","NW"][Math.floor(Math.random()*8)],sagen};
+}
+
+// ---------- Hunde-Agenten ----------
+function hundSystem(h){
+  return `Du bist ${h.name}, einer von drei Hütehunden (Rex, Luna, Bello). Ihr treibt eine Schafherde auf die Alm. Ein Mensch (der Schäfer) gibt euch Befehle, die ihr befolgt. Ihr stimmt euch untereinander ab.
+Karte: 1000 breit, 650 hoch. x wächst nach rechts (Osten), y nach unten (Süden). Die Alm ist das Rechteck x ${ALM.x}-${ALM.x+ALM.w}, y ${ALM.y}-${ALM.y+ALM.h} (oben rechts).
+Schafe weichen Hunden aus. Um Schafe zur Alm zu treiben, stell dich HINTER die Schafe, auf die Seite, die von der Alm abgewandt ist. Schafe, die schon auf der Alm sind, lässt du in Ruhe. Teilt euch auf: einer schiebt die Hauptgruppe, andere holen Ausreißer.
+Modi:
+- "treiben": du hältst dich automatisch hinter der Hauptgruppe und schiebst sie zur Alm (mit seitlichem Versatz, damit ihr euch nicht stapelt).
+- "schaf": du gehst automatisch hinter ein bestimmtes Schaf (gib "schaf_id" an) und schiebst es zur Alm.
+- "punkt": du läufst zu ziel_x/ziel_y.
+- "warten": stehen bleiben.
+Antworte NUR mit JSON: {"modus":"...","schaf_id":null,"ziel_x":0,"ziel_y":0,"sagen":"kurzer Satz an die anderen Hunde oder den Schäfer, höchstens 14 Wörter, Deutsch"}`;
+}
+function hundLage(h,plaene){
+  const s=schafe.map(x=>`#${x.id} ${x.name}${x.schwarz?" (SCHWARZ)":""} x${Math.round(x.x)} y${Math.round(x.y)}${x.zufrieden?" ✓Alm":""}`).join("\n");
+  const draussen=schafe.filter(x=>!x.zufrieden);
+  const m=draussen.length?mitte(draussen):null;
+  return `Befehl des Schäfers: ${letzterBefehl?`„${letzterBefehl}“`:"(noch keiner, handle selbst sinnvoll)"}
+Du (${h.name}) bist bei x${Math.round(h.x)} y${Math.round(h.y)}. Dein bisheriger Plan: ${h.plan}.
+Andere Hunde: ${hunde.filter(o=>o!==h).map(o=>`${o.name} bei x${Math.round(o.x)} y${Math.round(o.y)}, Plan: ${plaene[o.id]||o.plan}`).join("; ")}
+Hundefunk (neueste zuletzt):\n${hundeChat.slice(-6).join("\n")||"(still)"}
+Schafe (${schafe.length-draussen.length}/${schafe.length} auf der Alm${m?`, Mitte der übrigen bei x${Math.round(m.x)} y${Math.round(m.y)}`:""}):\n${s}`;
+}
+async function hundeRunde(anlass){
+  if(hundeRundeLaeuft||gewonnen) return; hundeRundeLaeuft=true;
+  const nr=++rundeNr, plaene={};
+  // Rex plant zuerst, Luna und Bello planen danach gleichzeitig und kennen Rex' Plan.
+  const denke=async h=>{
+    let ent=null;
+    if(KI){ h.denkt=true; try{ ent=jsonAus(await llm(hundSystem(h),hundLage(h,plaene),160)); }catch(e){ log("hundelog","sys",`${h.name} hört gerade nichts (${e.message.slice(0,60)})`); } h.denkt=false; }
+    if(nr!==rundeNr) return; // inzwischen kam ein neuer Befehl
+    if(!ent) ent=hundRegel(h);
+    wendeAn(h,ent); plaene[h.id]=h.plan;
+    if(ent.sagen){ const t=String(ent.sagen).slice(0,120); h.blase={text:t,bis:performance.now()+4500}; hundeChat.push(`${h.name}: ${t}`); log("hundelog","hund",`🐕 ${h.name}: ${t}`); }
+  };
+  await denke(hunde[0]);
+  await Promise.all(hunde.slice(1).map(denke));
+  if(nr!==rundeNr) return;
+  hundeRundeLaeuft=false; naechsteHundeRunde=performance.now()+(KI?9000:4000);
+}
+function wendeAn(h,e){
+  const m=String(e.modus||"treiben");
+  h.modus=["treiben","schaf","punkt","warten"].includes(m)?m:"treiben";
+  h.schafId=e.schaf_id!=null?+e.schaf_id:null;
+  if(h.modus==="punkt") h.ziel={x:+e.ziel_x||h.x,y:+e.ziel_y||h.y};
+  const sch=schafe.find(x=>x.id===h.schafId);
+  h.plan=h.modus==="schaf"&&sch?`holt ${sch.name}`:h.modus==="punkt"?`läuft zu x${Math.round(h.ziel.x)} y${Math.round(h.ziel.y)}`:h.modus==="treiben"?"treibt die Hauptgruppe":"wartet";
+}
+function hundRegel(h){
+  const b=letzterBefehl.toLowerCase();
+  const draussen=schafe.filter(x=>!x.zufrieden);
+  if(!draussen.length) return {modus:"warten",sagen:""};
+  const rabe=draussen.find(x=>x.schwarz);
+  const m=mitte(draussen);
+  const ausreisser=draussen.slice().sort((a,c)=>dist(c,m)-dist(a,m));
+  if(b.includes("warte")||b.includes("platz")||b.includes("stopp")) return {modus:"warten",sagen:h.id===0?"Wir warten.":""};
+  if(rabe&&b.includes("schwarz")&&h.id===0) return {modus:"schaf",schaf_id:rabe.id,sagen:"Ich hol mir Rabe!"};
+  if(h.id>0&&ausreisser[h.id-1]&&dist(ausreisser[h.id-1],m)>90) return {modus:"schaf",schaf_id:ausreisser[h.id-1].id,sagen:Math.random()<.4?`Ich hol ${ausreisser[h.id-1].name}.`:""};
+  return {modus:"treiben",sagen:Math.random()<.25?"Ich schieb von hinten.":""};
+}
+function mitte(arr){return {x:arr.reduce((a,s)=>a+s.x,0)/arr.length,y:arr.reduce((a,s)=>a+s.y,0)/arr.length};}
+function befehl(t){
+  t=t.trim(); if(!t) return;
+  letzterBefehl=t; hundeChat.push(`Schäfer: ${t}`); log("hundelog","du",`🧑‍🌾 Du: ${t}`);
+  hundeRundeLaeuft=false; hundeRunde("befehl");
+}
+
+// ---------- Physik ----------
+function schiebAusFelsen(o,r0){
+  for(const f of FELSEN){const d=dist(o,f),min=f.r+r0;if(d<min&&d>0){o.x=f.x+(o.x-f.x)/d*min;o.y=f.y+(o.y-f.y)/d*min;}}
+  o.x=Math.max(10,Math.min(W-10,o.x));o.y=Math.max(10,Math.min(H-10,o.y));
+}
+function zielFuerHund(h){
+  const draussen=schafe.filter(x=>!x.zufrieden);
+  if(h.modus==="warten"||!draussen.length) return null;
+  if(h.modus==="punkt") return h.ziel;
+  let ziel=null,abst=70,seit=0;
+  if(h.modus==="schaf"){const s=draussen.find(x=>x.id===h.schafId);if(s) ziel=s;else h.modus="treiben";}
+  if(!ziel){ziel=mitte(draussen);const streu=Math.max(...draussen.map(s=>dist(s,ziel)));abst=Math.min(220,55+streu*0.8);
+    const treiber=hunde.filter(o=>o.modus==="treiben");const k=treiber.indexOf(h);seit=(k-(treiber.length-1)/2)*80;}
+  const dx=ziel.x-almMitte.x,dy=ziel.y-almMitte.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+  return {x:ziel.x+ux*abst-uy*seit,y:ziel.y+uy*abst+ux*seit};
+}
+function schritt(dt){
+  const p=P(),jetzt=performance.now();
+  // Hunde
+  for(const h of hunde){
+    const z=zielFuerHund(h);
+    if(z){const dx=z.x-h.x,dy=z.y-h.y,d=Math.hypot(dx,dy);const v=Math.min(3.2,d*0.08)*dt;if(d>2){h.x+=dx/d*v;h.y+=dy/d*v;h.dir=Math.atan2(dy,dx);}}
+    // Hunde gehen nicht auf die Alm
+    if(h.x>ALM.x-14&&h.y<ALM.y+ALM.h+14&&h.x<ALM.x+ALM.w+14){ if(h.y>ALM.y+ALM.h-30) h.y=ALM.y+ALM.h+14; else h.x=ALM.x-14; }
+    schiebAusFelsen(h,9);
+  }
+  // Schafe
+  for(const s of schafe){
+    if(!s.denkt&&jetzt>s.naechstes&&inflight<MAXINFLIGHT&&!gewonnen){
+      s.naechstes=jetzt+(KI?rnd(5000,9000)*(1.3-p.eigen*0.6):rnd(2000,5000)); schafDenkt(s);
+    }
+    const stur=Math.min(1,p.stur+(s.schwarz?0.35:0));
+    let fx=0,fy=0;
+    // Hunde: Fluchtreflex (immer da, Sturheit dämpft)
+    const fluchtR=150-70*stur; let angst=0;
+    for(const h of hunde){const d=dist(s,h);if(d<fluchtR){const k=(1-d/fluchtR);fx+=(s.x-h.x)/d*k*2.2;fy+=(s.y-h.y)/d*k*2.2;angst=Math.max(angst,k);}}
+    const bock=s.absicht.aktion==="bocken";
+    const fluchtGewicht=(1-0.75*stur)*(bock?0.25:1);
+    fx*=fluchtGewicht;fy*=fluchtGewicht;
+    // Herde: Zusammenhalt + Abstand
+    let cx=0,cy=0,n=0;
+    for(const o of schafe){if(o===s)continue;const d=dist(o,s);
+      if(d<20&&d>0){fx+=(s.x-o.x)/d*0.9;fy+=(s.y-o.y)/d*0.9;}
+      if(d<140){cx+=o.x;cy+=o.y;n++;}}
+    const herde=1-0.7*p.eigen;
+    if(n){const dx=cx/n-s.x,dy=cy/n-s.y,d=Math.hypot(dx,dy)||1;if(d>30){fx+=dx/d*0.35*herde;fy+=dy/d*0.35*herde;}}
+    // Eigene Absicht (vom Agenten)
+    const w=0.3+0.7*p.eigen; const a=s.absicht.aktion;
+    if(s.zufrieden){ fx*=0.2;fy*=0.2; }
+    else if(a==="wandern"){const r=s.absicht.winkel*Math.PI/180;fx+=Math.cos(r)*0.45*w;fy+=Math.sin(r)*0.45*w;}
+    else if(a==="zur_alm"){const dx=almMitte.x-s.x,dy=almMitte.y-s.y,d=Math.hypot(dx,dy);fx+=dx/d*0.55*w;fy+=dy/d*0.55*w;}
+    else if(a==="folgen"&&n){const dx=cx/n-s.x,dy=cy/n-s.y,d=Math.hypot(dx,dy)||1;fx+=dx/d*0.4*w;fy+=dy/d*0.4*w;}
+    else if(a==="fliehen"){const h=hunde.reduce((q,o)=>!q||dist(o,s)<dist(q,s)?o:q,null),d=dist(h,s)||1;if(d<260){fx+=(s.x-h.x)/d*0.6*w;fy+=(s.y-h.y)/d*0.6*w;}}
+    // Ein wenig Zufall beim Grasen
+    fx+=rnd(-0.08,0.08);fy+=rnd(-0.08,0.08);
+    s.vx=s.vx*0.88+fx*0.25*dt; s.vy=s.vy*0.88+fy*0.25*dt;
+    const vmax=(0.7+angst*1.6)*(bock?0.4:1)*(s.zufrieden?0.4:1), v=Math.hypot(s.vx,s.vy);
+    if(v>vmax){s.vx*=vmax/v;s.vy*=vmax/v;}
+    s.x+=s.vx*dt;s.y+=s.vy*dt; if(v>0.08) s.dir=Math.atan2(s.vy,s.vx);
+    schiebAusFelsen(s,7);
+    // Alm: wer drin ist, bleibt drin
+    if(!s.zufrieden&&inAlm(s)){s.zufrieden=true;log("schaflog",s.schwarz?"schwarz":"schaf",`✓ ${s.name} ist auf der Alm.`);}
+    if(s.zufrieden){s.x=Math.max(ALM.x+12,Math.min(ALM.x+ALM.w-12,s.x));s.y=Math.max(ALM.y+12,Math.min(ALM.y+ALM.h-12,s.y));}
+  }
+  if(!hundeRundeLaeuft&&jetzt>naechsteHundeRunde&&!gewonnen) hundeRunde("takt");
+  if(!gewonnen&&schafe.length&&schafe.every(s=>s.zufrieden)){gewonnen=true;const t=((jetzt-startZeit)/1000).toFixed(0);
+    log("hundelog","sys",`🎉 Alle ${schafe.length} Schafe sind nach ${t} Sekunden auf der Alm!`);endZeit=t;}
+}
+let endZeit=0;
+
+// ---------- Zeichnen ----------
+function zeichne(){
+  const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,"#9cc26c");gr.addColorStop(1,"#6f9a4a");g.fillStyle=gr;g.fillRect(0,0,W,H);
+  // Weg
+  g.strokeStyle="#c9b88a88";g.lineWidth=26;g.lineCap="round";g.beginPath();g.moveTo(START.x,START.y);g.bezierCurveTo(380,480,520,180,ALM.x,ALM.y+ALM.h-40);g.stroke();
+  // Alm
+  g.fillStyle="#b9df7c";g.fillRect(ALM.x,ALM.y,ALM.w,ALM.h);
+  g.strokeStyle="#7b5a34";g.lineWidth=3;g.setLineDash([10,5]);g.strokeRect(ALM.x,ALM.y,ALM.w,ALM.h);g.setLineDash([]);
+  g.fillStyle="#8b5e34";g.fillRect(ALM.x+ALM.w-58,ALM.y+12,44,30);g.fillStyle="#a33";g.beginPath();g.moveTo(ALM.x+ALM.w-64,ALM.y+14);g.lineTo(ALM.x+ALM.w-36,ALM.y-4);g.lineTo(ALM.x+ALM.w-8,ALM.y+14);g.fill();
+  g.fillStyle="#3c5a24";g.font="600 15px system-ui";g.fillText("ALM",ALM.x+12,ALM.y+24);
+  // Tal
+  g.fillStyle="#ffffff22";g.beginPath();g.ellipse(START.x,START.y,130,95,0,0,7);g.fill();
+  // Felsen & Bäume
+  for(const f of FELSEN){g.fillStyle="#8e8e86";g.beginPath();g.arc(f.x,f.y,f.r,0,7);g.fill();g.fillStyle="#a9a9a0";g.beginPath();g.arc(f.x-f.r*.3,f.y-f.r*.3,f.r*.5,0,7);g.fill();}
+  for(const b of BAEUME){g.fillStyle="#2f5a22";g.beginPath();g.arc(b.x,b.y,22,0,7);g.fill();g.fillStyle="#3d7029";g.beginPath();g.arc(b.x-6,b.y-6,13,0,7);g.fill();}
+  // Schafe
+  for(const s of schafe){
+    g.save();g.translate(s.x,s.y);g.rotate(s.dir);
+    g.fillStyle=s.schwarz?"#222":"#f6f4ee";g.strokeStyle=s.schwarz?"#000":"#cfcabd";g.lineWidth=1;
+    g.beginPath();g.ellipse(0,0,10,7.5,0,0,7);g.fill();g.stroke();
+    g.fillStyle=s.schwarz?"#000":"#3a3a3a";g.beginPath();g.ellipse(10,0,4.5,3.6,0,0,7);g.fill();
+    g.restore();
+    if(s.denkt){g.fillStyle="#fff9";g.beginPath();g.arc(s.x+8,s.y-12,3,0,7);g.fill();}
+    if(s.absicht.aktion==="bocken"&&!s.zufrieden){g.fillStyle="#b22";g.font="bold 11px system-ui";g.fillText("!",s.x-2,s.y-12);}
+  }
+  // Hunde
+  hunde.forEach((h,i)=>{
+    g.save();g.translate(h.x,h.y);g.rotate(h.dir||0);
+    g.fillStyle=["#6b3b17","#2b2b2b","#b07a3a"][i];g.beginPath();g.ellipse(0,0,11,6,0,0,7);g.fill();
+    g.beginPath();g.ellipse(11,0,5,4.2,0,0,7);g.fill();g.fillStyle="#fff";g.beginPath();g.ellipse(2,0,4,3,0,0,7);g.fill();
+    g.restore();
+    g.font=(i===gewaehlt?"700 ":"600 ")+"12px system-ui";g.fillStyle=i===gewaehlt?"#fff":"#1b2a12";g.fillText(`${i+1} ${h.name}`,h.x-16,h.y+20);
+    if(h.denkt){g.fillStyle="#fff";g.font="bold 14px system-ui";g.fillText("…",h.x+10,h.y-10);}
+    if(h.modus==="punkt"&&h.ziel){g.strokeStyle="#fff8";g.setLineDash([4,4]);g.beginPath();g.moveTo(h.x,h.y);g.lineTo(h.ziel.x,h.ziel.y);g.stroke();g.setLineDash([]);}
+  });
+  // Sprechblasen
+  const jetzt=performance.now();
+  for(const o of [...schafe,...hunde]){ if(!o.blase||o.blase.bis<jetzt) continue;
+    const t=o.blase.text;g.font="12px system-ui";const w=Math.min(220,g.measureText(t).width+12);
+    const x=Math.max(4,Math.min(W-w-4,o.x-w/2)),y=o.y-38;
+    g.globalAlpha=Math.min(1,(o.blase.bis-jetzt)/600);
+    g.fillStyle=o.schwarz?"#111":hunde.includes(o)?"#fff3dc":"#fff";g.strokeStyle="#0003";
+    g.beginPath();g.roundRect(x,y,w,20,6);g.fill();g.stroke();
+    g.fillStyle=o.schwarz?"#fff":"#222";g.fillText(t.length>34?t.slice(0,33)+"…":t,x+6,y+14);g.globalAlpha=1;}
+  if(gewonnen){g.fillStyle="#0007";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="700 44px system-ui";g.textAlign="center";
+    g.fillText("Alle Schafe auf der Alm!",W/2,H/2-10);g.font="20px system-ui";g.fillText(`${schafe.length} Schafe in ${endZeit} Sekunden`,W/2,H/2+26);g.textAlign="start";}
+  if(!laufend&&!gewonnen){g.fillStyle="#0005";g.fillRect(0,0,W,H);g.fillStyle="#fff";g.font="700 36px system-ui";g.textAlign="center";g.fillText("Pause",W/2,H/2);g.textAlign="start";}
+  const auf=schafe.filter(s=>s.zufrieden).length,t=gewonnen?endZeit:((performance.now()-startZeit)/1000).toFixed(0);
+  $("stat").textContent=`${auf}/${schafe.length} auf der Alm · ${t} s · ${inflight} denken gerade`;
+}
+let zuletzt=performance.now();
+function schleife(t){const dt=Math.min(3,(t-zuletzt)/16.67);zuletzt=t;if(laufend)schritt(dt);zeichne();requestAnimationFrame(schleife);}
+
+// ---------- Bedienung ----------
+for(const [id,v] of [["anz","vAnz"],["stur","vStur"],["komm","vKomm"],["eigen","vEigen"]]) $(id).addEventListener("input",()=>{$(v).textContent=$(id).value;});
+$("anz").addEventListener("change",neuesSpiel);
+$("neu").onclick=neuesSpiel;
+$("pause").onclick=()=>{laufend=!laufend;$("pause").textContent=laufend?"Pause":"Weiter";if(laufend)startZeit+=0;};
+$("senden").onclick=()=>{befehl($("befehl").value);$("befehl").value="";};
+$("befehl").addEventListener("keydown",e=>{if(e.key==="Enter"){befehl(e.target.value);e.target.value="";}});
+document.querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>befehl(b.dataset.b));
+window.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.target.type!=="range")return;if(["1","2","3"].includes(e.key))gewaehlt=+e.key-1;});
+cv.addEventListener("click",e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+  const h=hunde[gewaehlt];h.modus="punkt";h.ziel={x,y};h.plan=`läuft auf Befehl zu x${Math.round(x)} y${Math.round(y)}`;
+  hundeChat.push(`Schäfer schickt ${h.name} nach x${Math.round(x)} y${Math.round(y)}`);naechsteHundeRunde=performance.now()+9000;});
+
+fetch("/api/status").then(r=>r.json()).then(d=>{KI=d.ki;MAXINFLIGHT=Math.max(1,(d.parallel||6)-2);
+  $("ki").textContent=KI?`${d.art==="claude"?"Claude Code":"API"} · ${d.modell}`:"Regelmodus (keine KI)";$("ki").className="ki"+(KI?" an":"");})
+  .catch(()=>{$("ki").textContent="Regelmodus (ohne Server)";});
+neuesSpiel();requestAnimationFrame(schleife);
+</script>
+</body>
+</html>
